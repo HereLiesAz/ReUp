@@ -16,13 +16,26 @@ val versionProps = Properties().apply {
     if (file.exists()) file.inputStream().use { load(it) }
 }
 
-// Prioritizing the CI's "Assembly Line" environment variables
-val envVersionName = System.getenv("VERSION_NAME") 
-    ?: "${versionProps.getProperty("MAJOR", "0")}.${versionProps.getProperty("MINOR", "0")}.0"
-val envVersionCode = System.getenv("VERSION_CODE")?.toInt() 
-    ?: ((versionProps.getProperty("MAJOR", "0").toInt() * 100) + versionProps.getProperty("MINOR", "0").toInt())
+// Prioritizing the central release executors (HereLiesAz/workflows android-play-release /
+// android-github-release): Play passes -PversionCodeOverride/-PversionName; both rewrite
+// version.properties (versionMajor/Minor/Patch/Build). Local builds fall back to the file.
+fun versionPart(key: String) = versionProps.getProperty(key)?.trim()?.toIntOrNull() ?: 0
+val envVersionName = (findProperty("versionNameOverride") ?: findProperty("versionName"))?.toString()
+    ?: "${versionPart("versionMajor")}.${versionPart("versionMinor")}.${versionPart("versionPatch")}.${versionPart("versionBuild")}"
+val envVersionCode = (findProperty("versionCodeOverride")?.toString()?.toIntOrNull())
+    ?: System.getenv("ANDROID_VERSION_CODE")?.toIntOrNull()
+    ?: (versionPart("versionMajor") * 1_000_000 + versionPart("versionMinor") * 10_000 +
+        versionPart("versionPatch") * 100 + versionPart("versionBuild"))
+
+// The central Play release passes releaseVersionCode; GitHub builds omit the Play SDK.
+val playUpdates = providers.gradleProperty("azPlayUpdates").map { it.toBooleanStrict() }
+    .orElse(providers.gradleProperty("releaseVersionCode").map { true }).orElse(false)
 
 android {
+    sourceSets.getByName("main").kotlin.srcDir(
+        if (playUpdates.get()) "src/playUpdates/kotlin" else "src/githubUpdates/kotlin"
+    )
+
     namespace = "com.hereliesaz.reup"
     compileSdk = 36
 
@@ -82,10 +95,12 @@ tasks.register("downloadCortex") {
 tasks.named("preBuild") { dependsOn("downloadCortex") }
 
 dependencies {
+    implementation("com.github.HereLiesAz.AzNavRail:aznavrail-updates:12.5")
+    if (playUpdates.get()) implementation("com.github.HereLiesAz.AzNavRail:aznavrail-updates-play:12.5")
     implementation("androidx.core:core-ktx:1.18.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.10.0")
     implementation("androidx.activity:activity-compose:1.13.0")
-    implementation(platform("androidx.compose:compose-bom:2026.03.01"))
+    implementation(platform("androidx.compose:compose-bom:2026.05.01"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.material3:material3")
