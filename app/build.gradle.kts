@@ -37,7 +37,8 @@ android {
     )
 
     namespace = "com.hereliesaz.reup"
-    compileSdk = 36
+    // AzNavRail updater 12.5 and AndroidX Core 1.19 require API 37 at compile time.
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.hereliesaz.reup"
